@@ -64,10 +64,19 @@ jobs:
           git add package.json package-lock.json
           # [skip ci] stops this bot commit from retriggering the workflow.
           git commit -m "chore: release $VERSION [skip ci]"
-          git tag "$VERSION"
+
+          # Annotated (-a), not lightweight: `git push --follow-tags` silently
+          # ignores lightweight tags, which leaves the tag stranded locally.
+          git tag -a "$VERSION" -m "Release $VERSION"
           git push --follow-tags
+
+          # Fail loudly if the tag did not actually reach the remote.
+          git ls-remote --exit-code --tags origin "refs/tags/$VERSION"
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "${{ steps.bump.outputs.version }}" --generate-notes
+        run: |
+          gh release create "${{ steps.bump.outputs.version }}" \
+            --verify-tag \
+            --generate-notes
