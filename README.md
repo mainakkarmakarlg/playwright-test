@@ -1,36 +1,95 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Playwright Popup Demo
 
-## Getting Started
+A small Next.js app for practicing Playwright automation. The home page has two
+buttons, each opening a popup that resists being dismissed:
 
-First, run the development server:
+- **Open Popup** — stays open through any interaction inside it, clicks on the
+  overlay around it, and the Escape key. Closes only via **×** or **Cancel**.
+- **Open Unclosable Popup** — the same dialog, except **×** and **Cancel** are
+  decoys. They're visible, enabled, and register your clicks, but nothing closes
+  the popup. Only a page reload clears it.
+
+## Getting started
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev          # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Running the tests
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The Playwright config starts the dev server automatically, so you don't need a
+server running first.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm test             # headless run
+npm run test:ui      # interactive UI mode — best for learning
+npm run test:headed  # watch a real browser drive the app
+npm run test:report  # open the HTML report from the last run
+```
 
-## Learn More
+Tests live in [tests/popup.spec.ts](tests/popup.spec.ts).
 
-To learn more about Next.js, take a look at the following resources:
+## What's where
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Path | Purpose |
+| --- | --- |
+| [src/app/page.tsx](src/app/page.tsx) | Home page, owns the popup open/closed state |
+| [src/app/components/Popup.tsx](src/app/components/Popup.tsx) | The modal, used for both popups |
+| [tests/popup.spec.ts](tests/popup.spec.ts) | The test suite (19 tests) |
+| [playwright.config.ts](playwright.config.ts) | Config, incl. the `webServer` block |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Popup behavior
 
-## Deploy on Vercel
+This is the part worth understanding, since it's what the tests assert against.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+A typical modal closes when you click its backdrop. Neither of these does: the
+overlay has no click handler at all, so clicks landing outside the dialog do
+nothing, and there's no Escape key handler either. That makes "did an
+interaction dismiss the popup?" an unambiguous question for a test to ask.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Both popups render the same `Popup` component. The only difference is the
+`onClose` prop — pass it and × / Cancel close the dialog; omit it and those
+buttons still render and still count your clicks, but nothing dismisses it.
+
+Three elements exist purely to give tests something observable:
+
+- **Clicks inside popup: N** — increments on every click inside the dialog, so
+  you can prove a click registered *and* the popup survived it. Without this, a
+  "still visible" assertion would also pass if your click missed entirely.
+- **Saved: ...** — appears after clicking Save, echoing the input value. Save
+  intentionally does not close the popup.
+- **Close attempts: N** — unclosable popup only. Proves the × button really was
+  clicked and really did nothing.
+
+## Selectors available
+
+Every interactive element has a `data-testid`, and the dialog also carries
+proper ARIA roles — so you can practice both styles of locator against the same
+UI:
+
+```ts
+page.getByTestId("open-popup-button")            // test id
+page.getByRole("button", { name: "Open Popup" }) // role + accessible name
+page.getByRole("dialog")                         // the popup itself
+```
+
+Page-level test ids: `page-heading`, `open-popup-button`,
+`open-unclosable-popup-button`.
+
+Each popup's test ids are prefixed with its own id — `popup-*` for the closable
+one, `unclosable-popup-*` for the other:
+
+`{prefix}`, `{prefix}-overlay`, `{prefix}-title`, `{prefix}-text`,
+`{prefix}-input`, `{prefix}-save-button`, `{prefix}-cancel-button`,
+`{prefix}-close-button`, `{prefix}-saved-message`, `{prefix}-click-count`, and
+`unclosable-popup-close-attempts`.
+
+Only one popup is open at a time, so `getByRole("dialog")` is never ambiguous.
+
+## Ideas for extending
+
+- Allow both popups open at once, then practice scoping locators to one dialog.
+- Make Save async with a spinner, then practice auto-waiting assertions.
+- Add form validation and assert on error messages.
+- Run against more browsers by adding projects to the Playwright config.
