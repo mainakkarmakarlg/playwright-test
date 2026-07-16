@@ -30,6 +30,36 @@ npm run test:report  # open the HTML report from the last run
 
 Tests live in [tests/popup.spec.ts](tests/popup.spec.ts).
 
+## CI and versioning
+
+[.github/workflows/ci.yml](.github/workflows/ci.yml) runs on every push to
+`master` and on pull requests:
+
+1. **Playwright tests** — installs Chromium and runs the suite. The HTML report
+   is uploaded as a downloadable artifact, kept for 7 days.
+2. **Bump version and release** — only on pushes to `master`, and only if the
+   tests passed. Bumps the patch version in `package.json`, commits it as
+   `chore: release vX.Y.Z [skip ci]`, tags it, and publishes a GitHub Release
+   with auto-generated notes.
+
+So `0.1.0` becomes `0.1.1` on your next push, `0.1.2` on the one after, and so
+on. Tests failing means no version is cut.
+
+**The bot commits back to `master`**, so pull before your next push or it'll be
+rejected as out of date:
+
+```bash
+git pull
+```
+
+For a minor or major bump instead of a patch, do it yourself before pushing —
+CI's patch bump then continues from there:
+
+```bash
+npm version minor --no-git-tag-version   # 0.1.4 -> 0.2.0
+git commit -am "chore: bump to 0.2.0"
+```
+
 ## What's where
 
 | Path | Purpose |
